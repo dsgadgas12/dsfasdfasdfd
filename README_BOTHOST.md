@@ -50,3 +50,8 @@ Video processing is CPU/RAM intensive. Bothost documents 256 MB RAM for Free, 1 
 With Telegram's standard cloud Bot API, bots can download files up to 20 MB and send videos up to 50 MB. For larger input videos, send a supported YouTube link. Outputs over the cloud send limit are re-encoded for Telegram where possible. `BOT_API_LOCAL_MODE` must remain `0` unless a separate Local Bot API server is configured.
 
 The process uses long polling and does not need a public web port. Keep only one running instance with this bot token; a second instance can cause Telegram `Conflict` errors.
+
+
+## YouTube JavaScript runtime (Deno)
+
+The Bothost image installs Deno from the official `denoland/deno:bin` image and checks it during Docker build. `requirements.txt` also uses `yt-dlp[default,deno]` so platforms that build from Python requirements install the runtime and yt-dlp-ejs components. The Python yt-dlp options explicitly enable Deno. If YouTube still prints the missing-runtime warning after redeployment, inspect the build log and confirm `deno --version` succeeds in the runtime container.

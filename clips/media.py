@@ -279,7 +279,8 @@ def inspect_source(value):
     except ImportError:
         raise Problem("Установите зависимости из requirements.txt, чтобы читать YouTube.")
     options = {"format": "bv*[height<=1080]+ba/b[height<=1080]", "noplaylist": True,
-               "quiet": True, "noprogress": True, "socket_timeout": 20, "retries": 3}
+               "quiet": True, "noprogress": True, "socket_timeout": 20, "retries": 3,
+               "js_runtimes": {"deno": {}}}
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
             info = ydl.extract_info(url, download=False)
@@ -316,7 +317,7 @@ def source(value, scratch, job, log, reporter, parts=None):
     options = {"format": "bv*[height<=1080]+ba/b[height<=1080]", "noplaylist": True,
                "merge_output_format": "mkv", "quiet": True, "noprogress": True,
                "socket_timeout": 20, "retries": 3, "concurrent_fragment_downloads": 3,
-               "max_filesize": MAX_BYTES, "progress_hooks": [download_hook(scratch, reporter)]}
+               "js_runtimes": {"deno": {}}, "max_filesize": MAX_BYTES, "progress_hooks": [download_hook(scratch, reporter)]}
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
             info = ydl.extract_info(url, download=False)
