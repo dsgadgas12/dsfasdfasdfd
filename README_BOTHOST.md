@@ -1,0 +1,52 @@
+# Stream Clips Bot — Bothost deployment
+
+This archive is prepared for Bothost's Linux/Docker deployment. The entry point is `bot.py`.
+
+## Deploy
+
+1. In Bothost, enable **Profile → Interface → Upload bot from archive** if the button is hidden.
+2. Open **My Bots → Upload from archive** and upload this ZIP.
+3. Select Telegram / Python (`python-telegram-bot`) if asked.
+4. Set the main file to `bot.py` (also declared in `bothost.json`).
+5. Enable **Use custom Dockerfile**. The included Dockerfile installs FFmpeg, ffprobe, fonts and Deno, then installs Python dependencies.
+6. Enter the token from BotFather in the token field / `BOT_TOKEN` environment variable.
+7. Use **Long polling**. Do not enable webhook, web server, domain or port for this build.
+8. Deploy and check the build log, then the runtime log. Send `/start` to the Telegram bot.
+
+Archive upload is documented by Bothost as available on Basic and Pro plans. If you deploy from Git instead, put the contents of this archive in the repository root and enable the custom Dockerfile there.
+
+## Environment variables
+
+The Dockerfile provides these defaults. Set or override them in Bothost's environment-variable panel:
+
+- `BOT_TOKEN` — required; Bothost may also provide `TELEGRAM_BOT_TOKEN` or `API_TOKEN`.
+- `FAST_MODE=1` — skips the second Whisper timing pass to speed up highlight rendering; it does not lower output resolution.
+- `OUTPUT_RESOLUTION=1080` — render 1080×1920 vertical MP4. Set `720` only if the host runs out of CPU/RAM.
+- `ENCODER_PRESET=veryfast` and `VIDEO_CRF=22` — balance render speed and image quality. Lower CRF means higher quality and larger files.
+- `WHISPER_MODEL=tiny` — fastest model for finding highlights. Whole-video and split modes skip Whisper.
+- `RESULT_RETENTION_HOURS=6` — failed/unconfirmed outputs are removed after this period.
+- `BOT_API_LOCAL_MODE=0` — use Telegram's regular cloud Bot API.
+- `BOT_WORK_DIR=/tmp/stream-clips` — temporary input/output files; this is intentionally ephemeral.
+- `BOT_LOG_DIR=/tmp/stream-clips/logs` — bounded rotating logs.
+- `HF_HOME=/app/data/huggingface` — persistent cache for Whisper weights.
+
+Do not add a `.env` file with a real token to the archive. Use Bothost's environment-variable panel.
+
+## Storage behaviour
+
+- Input videos, uploaded gameplay/ad clips, temporary render files and finished MP4s are stored under `/tmp/stream-clips`.
+- Ad videos fill the complete 9:16 frame (cover crop), with no inset ad box, letterbox bars or blurred top/bottom padding. Aspect ratio is preserved; excess edges are cropped.
+- Final output is 1080×1920 by default and uses Lanczos scaling with H.264 CRF 22.
+- After Telegram confirms a clip upload, the bot deletes its local MP4 copy.
+- When all clips are delivered, the result folder is removed.
+- Failed/oversized files are retained temporarily and stale jobs are cleaned up after the configured retention period.
+- Only the downloaded Whisper model cache is stored persistently in `/app/data/huggingface`, so it does not need to be downloaded after every restart.
+- This bot does not use an application database.
+
+## Resource and Telegram limits
+
+Video processing is CPU/RAM intensive. Bothost documents 256 MB RAM for Free, 1 GB for Basic and 2 GB for Pro. The Free limit is not suitable for this workload. Start with at least Basic for testing; Pro is safer for longer videos or concurrent users. The bot processes one job at a time.
+
+With Telegram's standard cloud Bot API, bots can download files up to 20 MB and send videos up to 50 MB. For larger input videos, send a supported YouTube link. Outputs over the cloud send limit are re-encoded for Telegram where possible. `BOT_API_LOCAL_MODE` must remain `0` unless a separate Local Bot API server is configured.
+
+The process uses long polling and does not need a public web port. Keep only one running instance with this bot token; a second instance can cause Telegram `Conflict` errors.

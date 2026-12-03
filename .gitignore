@@ -1,0 +1,11 @@
+.env
+.env.*
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.bot_jobs/
+results/
+bot.log*
+model-cache/
+data/

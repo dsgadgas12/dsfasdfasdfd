@@ -1,0 +1,12 @@
+[Parsed_concat_33 @ 0x7f5db8018680] Input link in0:v0 parameters (size 1080x1920, SAR 1:1) do not match the corresponding output link in0:v0 parameters (640x360, SAR 1:1)
+[Parsed_concat_33 @ 0x7f5db8018680] Failed to configure output pad on Parsed_concat_33
+[fc#0 @ 0x55bac430bb80] Error reinitializing filters!
+[fc#0 @ 0x55bac430bb80] Task finished with error code: -22 (Invalid argument)
+[fc#0 @ 0x55bac430bb80] Terminating thread with return code -22 (Invalid argument)
+[aost#0:1/aac @ 0x55bac43588c0] Could not open encoder before EOF
+[aost#0:1/aac @ 0x55bac43588c0] Task finished with error code: -22 (Invalid argument)
+[aost#0:1/aac @ 0x55bac43588c0] Terminating thread with return code -22 (Invalid argument)
+[vost#0:0/libx264 @ 0x55bac433aa00] Could not open encoder before EOF
+[vost#0:0/libx264 @ 0x55bac433aa00] Task finished with error code: -22 (Invalid argument)
+[vost#0:0/libx264 @ 0x55bac433aa00] Terminating thread with return code -22 (Invalid argument)
+[out#0/mp4 @ 0x55bac431b6c0] Nothing was written into output file, because at least one of its streams received no packets.

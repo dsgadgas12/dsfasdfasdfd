@@ -1,0 +1,204 @@
+{
+  "events": [
+    {
+      "tStartMs": 0,
+      "dDurationMs": 1679,
+      "segs": [
+        {
+          "utf8": "Watch",
+          "tOffsetMs": 0
+        },
+        {
+          "utf8": " the",
+          "tOffsetMs": 607
+        },
+        {
+          "utf8": " ball.",
+          "tOffsetMs": 935
+        }
+      ]
+    },
+    {
+      "tStartMs": 2039,
+      "dDurationMs": 3460,
+      "segs": [
+        {
+          "utf8": "There",
+          "tOffsetMs": 0
+        },
+        {
+          "utf8": " is",
+          "tOffsetMs": 469
+        },
+        {
+          "utf8": " only",
+          "tOffsetMs": 993
+        },
+        {
+          "utf8": " one",
+          "tOffsetMs": 1666
+        },
+        {
+          "utf8": " point",
+          "tOffsetMs": 2258
+        },
+        {
+          "utf8": " left.",
+          "tOffsetMs": 2943
+        }
+      ]
+    },
+    {
+      "tStartMs": 5859,
+      "dDurationMs": 2892,
+      "segs": [
+        {
+          "utf8": "I",
+          "tOffsetMs": 0
+        },
+        {
+          "utf8": " thought",
+          "tOffsetMs": 538
+        },
+        {
+          "utf8": " that",
+          "tOffsetMs": 944
+        },
+        {
+          "utf8": " shot",
+          "tOffsetMs": 1409
+        },
+        {
+          "utf8": " was",
+          "tOffsetMs": 1818
+        },
+        {
+          "utf8": " gone.",
+          "tOffsetMs": 2225
+        }
+      ]
+    },
+    {
+      "tStartMs": 9112,
+      "dDurationMs": 1947,
+      "segs": [
+        {
+          "utf8": "Wait",
+          "tOffsetMs": 0
+        },
+        {
+          "utf8": " for",
+          "tOffsetMs": 543
+        },
+        {
+          "utf8": " the",
+          "tOffsetMs": 1066
+        },
+        {
+          "utf8": " bounce!",
+          "tOffsetMs": 1394
+        }
+      ]
+    },
+    {
+      "tStartMs": 11419,
+      "dDurationMs": 3466,
+      "segs": [
+        {
+          "utf8": "It",
+          "tOffsetMs": 0
+        },
+        {
+          "utf8": " comes",
+          "tOffsetMs": 402
+        },
+        {
+          "utf8": " back",
+          "tOffsetMs": 997
+        },
+        {
+          "utf8": " across",
+          "tOffsetMs": 1436
+        },
+        {
+          "utf8": " the",
+          "tOffsetMs": 2387
+        },
+        {
+          "utf8": " table.",
+          "tOffsetMs": 2716
+        }
+      ]
+    },
+    {
+      "tStartMs": 15245,
+      "dDurationMs": 2547,
+      "segs": [
+        {
+          "utf8": "Now",
+          "tOffsetMs": 0
+        },
+        {
+          "utf8": " look",
+          "tOffsetMs": 590
+        },
+        {
+          "utf8": " at",
+          "tOffsetMs": 1130
+        },
+        {
+          "utf8": " the",
+          "tOffsetMs": 1617
+        },
+        {
+          "utf8": " score.",
+          "tOffsetMs": 1946
+        }
+      ]
+    },
+    {
+      "tStartMs": 18152,
+      "dDurationMs": 1638,
+      "segs": [
+        {
+          "utf8": "One",
+          "tOffsetMs": 0
+        },
+        {
+          "utf8": " more",
+          "tOffsetMs": 592
+        },
+        {
+          "utf8": " hit.",
+          "tOffsetMs": 1291
+        }
+      ]
+    },
+    {
+      "tStartMs": 20150,
+      "dDurationMs": 2532,
+      "segs": [
+        {
+          "utf8": "And",
+          "tOffsetMs": 0
+        },
+        {
+          "utf8": " we",
+          "tOffsetMs": 547
+        },
+        {
+          "utf8": " win",
+          "tOffsetMs": 1068
+        },
+        {
+          "utf8": " the",
+          "tOffsetMs": 1661
+        },
+        {
+          "utf8": " game!",
+          "tOffsetMs": 1989
+        }
+      ]
+    }
+  ]
+}
