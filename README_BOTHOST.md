@@ -37,7 +37,7 @@ Do not add a `.env` file with a real token to the archive. Use Bothost's environ
 ## Storage behaviour
 
 - Input videos, uploaded gameplay/ad clips, temporary render files and finished MP4s are stored under `/tmp/stream-clips`.
-- Ad videos fill the complete 9:16 frame (cover crop), with no inset ad box, letterbox bars or blurred top/bottom padding. Aspect ratio is preserved; excess edges are cropped.
+- Ad videos are shown whole (no crop, no stretch, no blur): centered over a freeze-frame of the clip, scaled to fit the 9:16 frame width.
 - Basic profile output is 720×1280 and uses Lanczos scaling with H.264 CRF 24. The ad still fills the complete vertical frame with cover-cropping and no black bars.
 - After Telegram confirms a clip upload, the bot deletes its local MP4 copy.
 - When all clips are delivered, the result folder is removed.
@@ -65,3 +65,4 @@ The Bothost image installs Deno from the official `denoland/deno:bin` image and 
 - Ads are inserted in the same encoding pass (previously each clip was encoded twice).
 - Bitrate is capped so each clip fits Telegram's 50 MB limit right away (`TELEGRAM_TARGET_MB`, default 46), so the bot rarely has to re-encode before sending. Ignored when `BOT_API_LOCAL_MODE=1`.
 - `FFMPEG_THREADS` / `FFMPEG_FILTER_THREADS` default to `auto` (number of CPU cores, up to 4 / 2).
+- `SUBTITLE_LANG=ru` (default): subtitles are Russian only (Whisper is forced to Russian; only Russian YouTube caption tracks are used). Set `auto` for the old behaviour. `WHISPER_MODEL=base` is used by default because `tiny` is poor at Russian; set `tiny` back for speed.

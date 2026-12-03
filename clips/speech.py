@@ -71,6 +71,12 @@ def text_cues(raw):
     return rows
 
 
+def subtitle_language():
+    """SUBTITLE_LANG: ru (по умолчанию), en и т.п., либо auto — определять язык автоматически."""
+    value = os.getenv("SUBTITLE_LANG", "ru").strip().lower()
+    return None if value in ("", "auto") else value
+
+
 def captions(path, duration):
     if path is None:
         return []
@@ -109,7 +115,7 @@ class Recognizer:
                                          cpu_threads=max(1, min(4, int(os.getenv("WHISPER_CPU_THREADS", "2")))),
                                          num_workers=1)
         segments, _ = self.instance.transcribe(str(audio), word_timestamps=True, vad_filter=True,
-                                                beam_size=1)
+                                                beam_size=1, language=subtitle_language())
         phrases = []
         started = time.monotonic()
         for segment in segments:

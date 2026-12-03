@@ -235,10 +235,10 @@ def _banner_graph(graph, audio_map, inputs, banner, times, duration, pause, widt
     count = len(times) + 1
     cut = [0.0, *times, duration]
 
-    split_v = "".join(f"[mv{k}]" for k in range(count))
+    split_v = "".join(f"[mv{k}]" for k in range(count)) + "".join(f"[mf{k}]" for k in range(len(times)))
     split_a = "".join(f"[ma{k}]" for k in range(count))
     chain = [graph,
-             f"[out]split={count}{split_v}",
+             f"[out]split={count + len(times)}{split_v}",
              f"[{audio_map}]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asplit={count}{split_a}"]
     vparts, aparts = [], []
     for k in range(count):
@@ -252,10 +252,18 @@ def _banner_graph(graph, audio_map, inputs, banner, times, duration, pause, widt
                 extra += ["-stream_loop", "-1", "-t", f"{pause:.6f}", "-i", banner]
             else:
                 extra += ["-loop", "1", "-framerate", "30", "-t", f"{pause:.6f}", "-i", banner]
+            # Основной ролик замирает на стоп-кадре, баннер лежит по центру целиком:
+            # без обрезки, без растяжения, без размытия.
+            chain.append(
+                f"[mf{k}]trim=start={times[k]:.6f}:end={times[k]+0.2:.6f},setpts=PTS-STARTPTS,"
+                f"trim=end_frame=1,loop=loop=-1:size=1:start=0,setpts=N/(30*TB),"
+                f"trim=duration={pause:.6f},setpts=PTS-STARTPTS[fz{k}]")
             chain.append(
                 f"[{idx}:v:0]trim=duration={pause:.6f},setpts=PTS-STARTPTS,fps=30,"
-                f"scale={width}:{height}:force_original_aspect_ratio=increase:flags=lanczos,"
-                f"crop={width}:{height}:(iw-{width})/2:(ih-{height})/2,setsar=1,format=yuv420p[ad{k}]")
+                f"scale=trunc(iw*sar/2)*2:ih,setsar=1,"
+                f"scale={width}:{height}:force_original_aspect_ratio=decrease:flags=lanczos:"
+                f"force_divisible_by=2,setsar=1,format=yuva420p[adf{k}]")
+            chain.append(f"[fz{k}][adf{k}]overlay=(W-w)/2:(H-h)/2:shortest=1,format=yuv420p[ad{k}]")
             if has_audio:
                 chain.append(
                     f"[{idx}:a:0]atrim=duration={pause:.6f},asetpts=PTS-STARTPTS,"

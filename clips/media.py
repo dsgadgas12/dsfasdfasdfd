@@ -108,7 +108,9 @@ def get_captions(ydl, info, scratch, log):
     for field in ("subtitles", "automatic_captions"):
         tracks = info.get(field) or {}
         for lang in sorted(tracks, key=lambda key: (not key.endswith("-orig"), key)):
-            if lang.split("-")[0] not in ("ru", "en"):
+            wanted = os.getenv("SUBTITLE_LANG", "ru").strip().lower()
+            if (wanted in ("", "auto") and lang.split("-")[0] not in ("ru", "en")) or \
+                    (wanted not in ("", "auto") and lang.split("-")[0] != wanted):
                 continue
             formats = tracks[lang]
             for ext in ("json3", "vtt"):
