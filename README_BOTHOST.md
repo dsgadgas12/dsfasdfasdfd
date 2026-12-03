@@ -21,9 +21,11 @@ The Dockerfile provides these defaults. Set or override them in Bothost's enviro
 
 - `BOT_TOKEN` — required; Bothost may also provide `TELEGRAM_BOT_TOKEN` or `API_TOKEN`.
 - `FAST_MODE=1` — skips the second Whisper timing pass to speed up highlight rendering; it does not lower output resolution.
-- `OUTPUT_RESOLUTION=1080` — render 1080×1920 vertical MP4. Set `720` only if the host runs out of CPU/RAM.
-- `ENCODER_PRESET=veryfast` and `VIDEO_CRF=22` — balance render speed and image quality. Lower CRF means higher quality and larger files.
-- `WHISPER_MODEL=tiny` — fastest model for finding highlights. Whole-video and split modes skip Whisper.
+- `OUTPUT_RESOLUTION=720` — Basic profile renders 720×1280 vertical MP4 to reduce CPU and RAM load.
+- `ENCODER_PRESET=ultrafast` and `VIDEO_CRF=24` — prioritise speed and manageable file size on Basic.
+- `WHISPER_MODEL=tiny` and `WHISPER_CPU_THREADS=2` — low-memory speech recognition for highlights. Whole-video and split modes skip Whisper.
+- `SOURCE_MAX_HEIGHT=720` — download YouTube video at up to 720p instead of pulling 1080p only to downscale it.
+- `FFMPEG_THREADS=2` and `FFMPEG_FILTER_THREADS=1` — keep encoding within the Basic CPU budget.
 - `RESULT_RETENTION_HOURS=6` — failed/unconfirmed outputs are removed after this period.
 - `BOT_API_LOCAL_MODE=0` — use Telegram's regular cloud Bot API.
 - `BOT_WORK_DIR=/tmp/stream-clips` — temporary input/output files; this is intentionally ephemeral.
@@ -36,7 +38,7 @@ Do not add a `.env` file with a real token to the archive. Use Bothost's environ
 
 - Input videos, uploaded gameplay/ad clips, temporary render files and finished MP4s are stored under `/tmp/stream-clips`.
 - Ad videos fill the complete 9:16 frame (cover crop), with no inset ad box, letterbox bars or blurred top/bottom padding. Aspect ratio is preserved; excess edges are cropped.
-- Final output is 1080×1920 by default and uses Lanczos scaling with H.264 CRF 22.
+- Basic profile output is 720×1280 and uses Lanczos scaling with H.264 CRF 24. The ad still fills the complete vertical frame with cover-cropping and no black bars.
 - After Telegram confirms a clip upload, the bot deletes its local MP4 copy.
 - When all clips are delivered, the result folder is removed.
 - Failed/oversized files are retained temporarily and stale jobs are cleaned up after the configured retention period.
@@ -45,7 +47,7 @@ Do not add a `.env` file with a real token to the archive. Use Bothost's environ
 
 ## Resource and Telegram limits
 
-Video processing is CPU/RAM intensive. Bothost documents 256 MB RAM for Free, 1 GB for Basic and 2 GB for Pro. The Free limit is not suitable for this workload. Start with at least Basic for testing; Pro is safer for longer videos or concurrent users. The bot processes one job at a time.
+Video processing is CPU/RAM intensive. Basic is a constrained CPU/RAM environment. This build limits itself to one job at a time, two Whisper CPU threads, two FFmpeg encoder threads, one filter thread and 720p source/output to reduce memory pressure. Long recordings can still take a while because CPU-only video encoding is inherently demanding.
 
 With Telegram's standard cloud Bot API, bots can download files up to 20 MB and send videos up to 50 MB. For larger input videos, send a supported YouTube link. Outputs over the cloud send limit are re-encoded for Telegram where possible. `BOT_API_LOCAL_MODE` must remain `0` unless a separate Local Bot API server is configured.
 

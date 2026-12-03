@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -278,7 +279,8 @@ def inspect_source(value):
         import yt_dlp
     except ImportError:
         raise Problem("Установите зависимости из requirements.txt, чтобы читать YouTube.")
-    options = {"format": "bv*[height<=1080]+ba/b[height<=1080]", "noplaylist": True,
+    max_height = max(360, min(1080, int(os.getenv("SOURCE_MAX_HEIGHT", "720"))))
+    options = {"format": f"bv*[height<={max_height}]+ba/b[height<={max_height}]", "noplaylist": True,
                "quiet": True, "noprogress": True, "socket_timeout": 20, "retries": 3,
                "js_runtimes": {"deno": {}}}
     try:
@@ -314,9 +316,10 @@ def source(value, scratch, job, log, reporter, parts=None):
     except ImportError:
         raise Problem("Установите зависимости из requirements.txt, чтобы скачивать с YouTube.")
 
-    options = {"format": "bv*[height<=1080]+ba/b[height<=1080]", "noplaylist": True,
+    max_height = max(360, min(1080, int(os.getenv("SOURCE_MAX_HEIGHT", "720"))))
+    options = {"format": f"bv*[height<={max_height}]+ba/b[height<={max_height}]", "noplaylist": True,
                "merge_output_format": "mkv", "quiet": True, "noprogress": True,
-               "socket_timeout": 20, "retries": 3, "concurrent_fragment_downloads": 3,
+               "socket_timeout": 20, "retries": 2, "concurrent_fragment_downloads": 2,
                "js_runtimes": {"deno": {}}, "max_filesize": MAX_BYTES, "progress_hooks": [download_hook(scratch, reporter)]}
     try:
         with yt_dlp.YoutubeDL(options) as ydl:

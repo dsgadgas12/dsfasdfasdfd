@@ -25,7 +25,7 @@ logging.basicConfig(level=logging.INFO,handlers=[
 for noisy in ("httpx","httpcore","telegram","telegram.ext"):
  logging.getLogger(noisy).setLevel(logging.WARNING)
 log=logging.getLogger("bot")
-RETENTION_SECONDS=24*3600
+RETENTION_SECONDS=6*3600
 ACTIVE_PATHS=set(); ACTIVE_LOCK=threading.Lock()
 
 def fmt(x):
@@ -66,7 +66,7 @@ def cleanup_stale():
 
 async def cleanup_loop():
  while True:
-  await asyncio.sleep(6*60*60)
+  await asyncio.sleep(60*60)
   await asyncio.to_thread(cleanup_stale)
 
 def compress_for_telegram(path, limit_bytes):
@@ -82,7 +82,7 @@ def compress_for_telegram(path, limit_bytes):
          "-vf","scale=720:1280:force_original_aspect_ratio=decrease:force_divisible_by=2",
          "-c:v","libx264","-preset",("ultrafast" if os.getenv("FAST_MODE","1").strip().lower() not in ("0","false","no","off") else "veryfast"),"-b:v",str(video_bps),
          "-maxrate",str(video_bps),"-bufsize",str(video_bps*2),"-pix_fmt","yuv420p",
-         "-c:a","aac","-b:a","96k","-threads","0","-movflags","+faststart",output)
+         "-c:a","aac","-b:a","96k","-threads",str(max(1,min(4,int(os.getenv("FFMPEG_THREADS","2"))))),"-movflags","+faststart",output)
   if output.is_file() and output.stat().st_size<=limit_bytes:
    return output
  except Exception:
@@ -425,11 +425,11 @@ def main():
  Path(os.environ["HF_HOME"]).mkdir(parents=True,exist_ok=True)
  token=(os.getenv("BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN") or os.getenv("API_TOKEN") or "").strip()
  global RETENTION_SECONDS
- RETENTION_SECONDS=max(1,int(os.getenv("RESULT_RETENTION_HOURS","24")))*3600
+ RETENTION_SECONDS=max(1,int(os.getenv("RESULT_RETENTION_HOURS","6")))*3600
  if not token: raise SystemExit("Не найден BOT_TOKEN. Скопируй .env.example в .env и вставь токен от BotFather.")
  cleanup_stale()
  local=os.getenv("BOT_API_LOCAL_MODE","0").strip()=="1"
- request=HTTPXRequest(connection_pool_size=8,connect_timeout=30,read_timeout=180,write_timeout=180,pool_timeout=30)
+ request=HTTPXRequest(connection_pool_size=4,connect_timeout=30,read_timeout=180,write_timeout=180,pool_timeout=30)
  b=Application.builder().token(token).request(request)
  if local: b=b.local_mode(True).base_url(os.getenv("BOT_API_BASE_URL","http://127.0.0.1:8081/bot")).base_file_url(os.getenv("BOT_API_FILE_BASE_URL","http://127.0.0.1:8081/file/bot"))
  app=b.post_init(post_init).build(); app.bot_data["local"]=local

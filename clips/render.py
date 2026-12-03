@@ -4,7 +4,7 @@ from .media import RangeUnavailable, RemoteVideo, command, encode, ffmpeg
 def output_size(fast_mode=True):
     # Keep analysis fast while allowing full-resolution rendering independently.
     import os
-    requested = os.getenv("OUTPUT_RESOLUTION", "1080").strip().lower()
+    requested = os.getenv("OUTPUT_RESOLUTION", "720").strip().lower()
     return (720, 1280) if requested in {"720", "720p", "hd"} else (1080, 1920)
 
 
@@ -150,6 +150,8 @@ def insert_banner_pauses(source_path, banner_path, target_path, duration, times,
     import os
     fast_mode = os.getenv("FAST_MODE", "1").strip().lower() not in ("0", "false", "no", "off")
     width, height = output_size(fast_mode)
+    ffmpeg_threads = str(max(1, min(4, int(os.getenv("FFMPEG_THREADS", "2")))))
+    filter_threads = str(max(1, min(2, int(os.getenv("FFMPEG_FILTER_THREADS", "1")))))
     clean_times = []
     for value in sorted(float(item) for item in times):
         if 0.5 <= value < duration - 0.5 and (not clean_times or value - clean_times[-1] >= 0.5):
@@ -242,9 +244,9 @@ def insert_banner_pauses(source_path, banner_path, target_path, duration, times,
 
     expected = duration + len(clean_times) * pause
     preset, crf = encoder_settings(fast_mode)
-    args = [*inputs, "-filter_complex_threads", "2", "-filter_complex", ";".join(graph),
+    args = [*inputs, "-filter_complex_threads", filter_threads, "-filter_complex", ";".join(graph),
             "-map", "[outv]", "-map", "[outa]", "-t", str(expected),
-            "-c:v", "libx264", "-preset", preset, "-crf", crf, "-threads", "0",
+            "-c:v", "libx264", "-preset", preset, "-crf", crf, "-threads", ffmpeg_threads,
             "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", target_path]
     encode(args, scratch, on_position)
 
@@ -255,6 +257,8 @@ def render(video, rows, moment, path, scratch, on_position, gameplay=None,
     fast_mode = os.getenv("FAST_MODE", "1").strip().lower() not in ("0", "false", "no", "off")
     width, height = output_size(fast_mode)
     preset, crf = encoder_settings(fast_mode)
+    ffmpeg_threads = str(max(1, min(4, int(os.getenv("FFMPEG_THREADS", "2")))))
+    filter_threads = str(max(1, min(2, int(os.getenv("FFMPEG_FILTER_THREADS", "1")))))
     ass = scratch / "text.ass"
     split_screen = gameplay is not None
     main_position = "top" if gameplay_position == "bottom" else "bottom"
@@ -278,9 +282,9 @@ def render(video, rows, moment, path, scratch, on_position, gameplay=None,
         base_path = scratch / (path.stem + "-base.mp4")
         expected = duration + len(schedule) * max(1 / 30, float(banner_seconds))
         base_progress = lambda position: on_position(position / max(duration, 0.001) * expected * 0.75)
-        encode([*inputs, "-t", str(duration), "-filter_complex_threads", "2", "-filter_complex", graph,
+        encode([*inputs, "-t", str(duration), "-filter_complex_threads", filter_threads, "-filter_complex", graph,
                 "-map", "[out]", "-map", audio_map, "-c:v", "libx264", "-preset", preset,
-                "-crf", crf, "-threads", "0", "-c:a", "aac", "-b:a", "192k",
+                "-crf", crf, "-threads", ffmpeg_threads, "-c:a", "aac", "-b:a", "192k",
                 "-movflags", "+faststart", base_path], scratch, base_progress,
                remote=isinstance(video, RemoteVideo))
         def banner_progress(position):
@@ -289,9 +293,9 @@ def render(video, rows, moment, path, scratch, on_position, gameplay=None,
                              scratch, banner_progress)
         base_path.unlink(missing_ok=True)
     else:
-        encode([*inputs, "-t", str(duration), "-filter_complex_threads", "2", "-filter_complex", graph,
+        encode([*inputs, "-t", str(duration), "-filter_complex_threads", filter_threads, "-filter_complex", graph,
                 "-map", "[out]", "-map", audio_map, "-c:v", "libx264", "-preset", preset,
-                "-crf", crf, "-threads", "0", "-c:a", "aac", "-b:a", "192k",
+                "-crf", crf, "-threads", ffmpeg_threads, "-c:a", "aac", "-b:a", "192k",
                 "-movflags", "+faststart", path], scratch, on_position,
                remote=isinstance(video, RemoteVideo))
 

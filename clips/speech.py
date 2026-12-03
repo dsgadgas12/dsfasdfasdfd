@@ -1,6 +1,7 @@
 import html
 import json
 import math
+import os
 import re
 import sys
 import time
@@ -105,7 +106,8 @@ class Recognizer:
             self.log(f"Загружаю Whisper {self.model_name} ({device}). Первый запуск требует интернета.")
             self.instance = WhisperModel(self.model_name, device=device,
                                          compute_type="int8" if device == "cpu" else "float16",
-                                         cpu_threads=4)
+                                         cpu_threads=max(1, min(4, int(os.getenv("WHISPER_CPU_THREADS", "2")))),
+                                         num_workers=1)
         segments, _ = self.instance.transcribe(str(audio), word_timestamps=True, vad_filter=True,
                                                 beam_size=1)
         phrases = []
