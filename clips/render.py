@@ -176,8 +176,8 @@ def _main_graph(game_index=None, gameplay_position="bottom", fast_mode=True, pan
     blur_w, blur_h = max(1, width // 4), max(1, half // 4)
     fg_w = width // 2
     if game_index is None:
-        if os.getenv("FILL_MODE", "cover").strip().lower() != "fit":
-            # На весь экран 9:16: масштабируем с запасом и обрезаем лишнее по бокам.
+        if os.getenv("FILL_MODE", "fit").strip().lower() == "cover":
+            # Режим cover (FILL_MODE=cover): на весь экран 9:16, масштабируем с запасом и обрезаем лишнее по бокам.
             # CROP_X: 0 = левый край кадра, 0.5 = центр, 1 = правый край.
             try:
                 crop_x = min(1.0, max(0.0, float(os.getenv("CROP_X", "0.5"))))

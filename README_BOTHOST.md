@@ -60,7 +60,7 @@ The Bothost image installs Deno from the official `denoland/deno:bin` image and 
 
 ## Speed / fullscreen notes
 
-- `FILL_MODE=cover` (default) fills the 9:16 frame by cropping; `fit` restores the blurred letterbox. `CROP_X` (0–1) picks which part of a 16:9 frame is kept.
+- `FILL_MODE=fit` (default): the whole video is visible in the middle over a blurred background, subtitles below. `FILL_MODE=cover` fills the 9:16 frame by cropping; `CROP_X` (0–1) picks which part of a 16:9 frame is kept.
 - Gameplay is pre-rendered once into a 720x640 H.264 panel (cached in `PANEL_CACHE_DIR`), instead of decoding the 1080x1920 HEVC 60 fps file for every clip.
 - Ads are inserted in the same encoding pass (previously each clip was encoded twice).
 - Bitrate is capped so each clip fits Telegram's 50 MB limit right away (`TELEGRAM_TARGET_MB`, default 46), so the bot rarely has to re-encode before sending. Ignored when `BOT_API_LOCAL_MODE=1`.
