@@ -13,8 +13,7 @@ ENV PYTHONUNBUFFERED=1 \
     VIDEO_CRF=24 \
     WHISPER_MODEL=tiny \
     WHISPER_CPU_THREADS=2 \
-    FFMPEG_THREADS=2 \
-    FFMPEG_FILTER_THREADS=1 \
+    PANEL_CACHE_DIR=/app/data/panels \
     SOURCE_MAX_HEIGHT=720 \
     RESULT_RETENTION_HOURS=6 \
     BOT_API_LOCAL_MODE=0
@@ -38,6 +37,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY bot.py run.py ./
 COPY clips ./clips
 COPY assets ./assets
+
+# Готовим панель геймплея заранее, чтобы первый клип не тратил на это время.
+RUN python -c "from clips.render import gameplay_panel; print(gameplay_panel('assets/gameplay/ball-escape.mp4', 720, 1280))" || true
 
 RUN mkdir -p /app/data/huggingface /tmp/stream-clips/logs \
     && chmod -R 777 /app/data /tmp/stream-clips

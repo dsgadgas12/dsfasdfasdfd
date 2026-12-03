@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from .media import RangeUnavailable, RemoteVideo, command, encode, ffmpeg
 
@@ -101,12 +102,91 @@ def banner_schedule(duration, count=0, times=None):
     return result
 
 
-def _main_graph(game_index=None, gameplay_position="bottom", fast_mode=True):
+def ffmpeg_threads():
+    """FFMPEG_THREADS: число или auto/0 (по числу ядер, максимум 4)."""
+    try:
+        n = int(os.getenv("FFMPEG_THREADS", "auto"))
+    except ValueError:
+        n = 0
+    return str(max(1, min(4, n if n > 0 else (os.cpu_count() or 2))))
+
+
+def filter_threads():
+    try:
+        n = int(os.getenv("FFMPEG_FILTER_THREADS", "auto"))
+    except ValueError:
+        n = 0
+    return str(max(1, min(2, n if n > 0 else (os.cpu_count() or 1))))
+
+
+def rate_args(seconds):
+    """Ограничивает битрейт так, чтобы клип сразу влезал в лимит Telegram (50 МБ).
+    Тогда боту не приходится кодировать готовый файл второй раз перед отправкой."""
+    if os.getenv("BOT_API_LOCAL_MODE", "0").strip() == "1":
+        return []
+    try:
+        target_mb = float(os.getenv("TELEGRAM_TARGET_MB", "46"))
+    except ValueError:
+        target_mb = 46.0
+    video = max(350_000, min(6_000_000, int(target_mb * 1048576 * 8 / max(seconds, 1)) - 128_000))
+    return ["-maxrate", str(video), "-bufsize", str(video * 2)]
+
+
+def gameplay_panel(gameplay, width, height):
+    """Один раз готовит нижнюю/верхнюю половину кадра с геймплеем (720x640, 30 fps, H.264).
+    Исходный геймплей часто 1080x1920 HEVC 60 fps, и декодировать его заново для каждого клипа очень долго.
+    Возвращает путь к готовой панели или None (тогда работает старая схема)."""
+    import hashlib
+    import tempfile
+    try:
+        gameplay = Path(gameplay)
+        half = height // 2
+        blur_w, fg_w = max(1, width // 4), width // 2
+        stat = gameplay.stat()
+        key = hashlib.sha1(f"{gameplay.resolve()}|{stat.st_size}|{int(stat.st_mtime)}|{width}x{height}|v1"
+                           .encode()).hexdigest()[:16]
+        cache = Path(os.getenv("PANEL_CACHE_DIR") or (Path(tempfile.gettempdir()) / "stream-clips-panels"))
+        cache.mkdir(parents=True, exist_ok=True)
+        target = cache / f"panel-{key}.mp4"
+        if target.is_file() and target.stat().st_size > 0:
+            return target
+        length = float(command(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                                "-of", "default=nw=1:nk=1", gameplay]).strip())
+        if length > 120:
+            return None
+        graph = (f"[0:v:0]fps=30,split=2[gbg0][gfg0];"
+                 f"[gbg0]scale={blur_w}:{max(1,height//4)}:force_original_aspect_ratio=increase:flags=lanczos,"
+                 f"crop={blur_w}:{max(1,height//4)},boxblur=12:2,scale={width}:{half},setsar=1[gamebg];"
+                 f"[gfg0]scale={fg_w}:{half}:force_original_aspect_ratio=decrease:flags=lanczos:"
+                 f"force_divisible_by=2,setsar=1[gamefg];"
+                 "[gamebg][gamefg]overlay=(W-w)/2:(H-h)/2,format=yuv420p[out]")
+        tmp = target.with_name(target.stem + ".tmp.mp4")
+        ffmpeg("-i", gameplay, "-filter_complex", graph, "-map", "[out]", "-an", "-r", "30",
+               "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-g", "30",
+               "-pix_fmt", "yuv420p", "-movflags", "+faststart", tmp)
+        tmp.replace(target)
+        return target
+    except Exception:
+        return None
+
+
+def _main_graph(game_index=None, gameplay_position="bottom", fast_mode=True, panel=False):
     width, height = output_size(fast_mode)
     half = height // 2
     blur_w, blur_h = max(1, width // 4), max(1, half // 4)
     fg_w = width // 2
     if game_index is None:
+        if os.getenv("FILL_MODE", "cover").strip().lower() != "fit":
+            # На весь экран 9:16: масштабируем с запасом и обрезаем лишнее по бокам.
+            # CROP_X: 0 = левый край кадра, 0.5 = центр, 1 = правый край.
+            try:
+                crop_x = min(1.0, max(0.0, float(os.getenv("CROP_X", "0.5"))))
+            except ValueError:
+                crop_x = 0.5
+            return (f"[0:v:0]fps=30,scale=trunc(iw*sar/2)*2:ih,setsar=1,"
+                    f"scale={width}:{height}:force_original_aspect_ratio=increase:flags=lanczos,"
+                    f"crop={width}:{height}:(iw-{width})*{crop_x}:(ih-{height})/2,"
+                    "setsar=1,ass=text.ass,format=yuv420p[out]")
         return (f"[0:v:0]fps=30,scale=trunc(iw*sar/2)*2:ih,setsar=1,split=2[bg][fg];"
                 f"[bg]scale={blur_w}:{max(1,height//4)}:force_original_aspect_ratio=increase:flags=lanczos,crop={blur_w}:{max(1,height//4)},"
                 f"boxblur=12:2,scale={width}:{height},setsar=1[back];"
@@ -119,13 +199,17 @@ def _main_graph(game_index=None, gameplay_position="bottom", fast_mode=True):
              f"boxblur=12:2,scale={width}:{half},setsar=1[mainbg];"
              f"[mfg]scale={width}:{half}:force_original_aspect_ratio=decrease:flags=lanczos:"
              f"force_divisible_by=2,setsar=1[mainfg];"
-             "[mainbg][mainfg]overlay=(W-w)/2:(H-h)/2[main];"
-             f"[{game_index}:v:0]fps=30,split=2[gbg0][gfg0];"
-             f"[gbg0]scale={blur_w}:{max(1,height//4)}:force_original_aspect_ratio=increase:flags=lanczos,crop={blur_w}:{max(1,height//4)},"
-             f"boxblur=12:2,scale={width}:{half},setsar=1[gamebg];"
-             f"[gfg0]scale={fg_w}:{half}:force_original_aspect_ratio=decrease:flags=lanczos:"
-             f"force_divisible_by=2,setsar=1[gamefg];"
-             "[gamebg][gamefg]overlay=(W-w)/2:(H-h)/2[game];")
+             "[mainbg][mainfg]overlay=(W-w)/2:(H-h)/2[main];")
+    if panel:
+        # Готовая панель геймплея уже нужного размера: только выравниваем fps.
+        graph += f"[{game_index}:v:0]fps=30,setsar=1[game];"
+    else:
+        graph += (f"[{game_index}:v:0]fps=30,split=2[gbg0][gfg0];"
+                  f"[gbg0]scale={blur_w}:{max(1,height//4)}:force_original_aspect_ratio=increase:flags=lanczos,crop={blur_w}:{max(1,height//4)},"
+                  f"boxblur=12:2,scale={width}:{half},setsar=1[gamebg];"
+                  f"[gfg0]scale={fg_w}:{half}:force_original_aspect_ratio=decrease:flags=lanczos:"
+                  f"force_divisible_by=2,setsar=1[gamefg];"
+                  "[gamebg][gamefg]overlay=(W-w)/2:(H-h)/2[game];")
     stack = "[game][main]vstack=inputs=2" if gameplay_position == "top" else "[main][game]vstack=inputs=2"
     return graph + stack + ",ass=text.ass,format=yuv420p[out]"
 
@@ -140,125 +224,67 @@ def _has_audio_track(path):
         return False
 
 
-def insert_banner_pauses(source_path, banner_path, target_path, duration, times,
-                         banner_seconds, scratch, on_position):
-    if not times:
-        source_path.replace(target_path)
-        return
+def _banner_graph(graph, audio_map, inputs, banner, times, duration, pause, width, height):
+    """Достраивает граф так, чтобы реклама вставлялась в тот же проход кодирования.
+    Раньше клип кодировался целиком, а потом ещё раз целиком ради вставок рекламы."""
+    banner = Path(banner)
+    is_video = banner.suffix.lower() in {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi"}
+    has_audio = is_video and _has_audio_track(banner)
+    first_ad = sum(1 for item in inputs if str(item) == "-i")
+    extra, parts = [], []
+    count = len(times) + 1
+    cut = [0.0, *times, duration]
 
-    pause = max(1 / 30, float(banner_seconds))
-    import os
-    fast_mode = os.getenv("FAST_MODE", "1").strip().lower() not in ("0", "false", "no", "off")
-    width, height = output_size(fast_mode)
-    ffmpeg_threads = str(max(1, min(4, int(os.getenv("FFMPEG_THREADS", "2")))))
-    filter_threads = str(max(1, min(2, int(os.getenv("FFMPEG_FILTER_THREADS", "1")))))
-    clean_times = []
-    for value in sorted(float(item) for item in times):
-        if 0.5 <= value < duration - 0.5 and (not clean_times or value - clean_times[-1] >= 0.5):
-            clean_times.append(value)
-    if not clean_times:
-        source_path.replace(target_path)
-        return
-
-    banner_path = Path(banner_path)
-    video_exts = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi"}
-    banner_is_video = banner_path.suffix.lower() in video_exts
-    banner_has_audio = banner_is_video and _has_audio_track(banner_path)
-
-    inputs = ["-i", source_path]
-    graph = []
-    video_parts = []
-    audio_parts = []
-    cursor = 0.0
-    input_index = 1
-
-    for index, moment in enumerate(clean_times):
-        if moment > cursor + 0.001:
-            graph.append(f"[0:v]trim=start={cursor:.6f}:end={moment:.6f},setpts=PTS-STARTPTS[vpre{index}]")
-            graph.append(f"[0:a]atrim=start={cursor:.6f}:end={moment:.6f},asetpts=PTS-STARTPTS,"
-                         f"aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[apre{index}]")
-            video_parts.append(f"[vpre{index}]")
-            audio_parts.append(f"[apre{index}]")
-
-        freeze_path = scratch / f"banner-freeze-{index:02d}.png"
-        ffmpeg("-ss", str(moment), "-i", source_path, "-frames:v", "1", "-vf", f"scale={width}:{height}",
-               "-q:v", "2", freeze_path)
-        freeze_index = input_index
-        inputs += ["-loop", "1", "-framerate", "30", "-t", str(pause), "-i", freeze_path]
-        input_index += 1
-        banner_index = input_index
-        if banner_is_video:
-            # Loop short ad clips as needed; trim to the selected pause duration.
-            inputs += ["-stream_loop", "-1", "-i", banner_path]
-        else:
-            # Backwards compatibility for existing still-image banner files.
-            inputs += ["-loop", "1", "-framerate", "30", "-t", str(pause), "-i", banner_path]
-        input_index += 1
-
-        graph.append(f"[{freeze_index}:v]scale={width}:{height},fps=30,setsar=1[vfreeze{index}]")
-        if banner_is_video:
-            # Full-screen cover: no letterbox, no inset frame, no blurred bars.
-            # Keep aspect ratio and crop only the excess sides/top-bottom to fill 9:16.
-            graph.append(
-                f"[{banner_index}:v:0]trim=duration={pause:.6f},setpts=PTS-STARTPTS,fps=30,"
-                f"scale={width}:{height}:force_original_aspect_ratio=increase:flags=lanczos,"
-                f"crop={width}:{height}:(iw-{width})/2:(ih-{height})/2,setsar=1,format=yuv420p[advideo{index}]"
-            )
-            if banner_has_audio:
-                graph.append(
-                    f"[{banner_index}:a:0]atrim=duration={pause:.6f},asetpts=PTS-STARTPTS,"
-                    f"aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
-                    f"volume=2.2,alimiter=limit=0.95[ad_audio{index}]"
-                )
-                audio_parts.append(f"[ad_audio{index}]")
+    split_v = "".join(f"[mv{k}]" for k in range(count))
+    split_a = "".join(f"[ma{k}]" for k in range(count))
+    chain = [graph,
+             f"[out]split={count}{split_v}",
+             f"[{audio_map}]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asplit={count}{split_a}"]
+    vparts, aparts = [], []
+    for k in range(count):
+        chain.append(f"[mv{k}]trim=start={cut[k]:.6f}:end={cut[k+1]:.6f},setpts=PTS-STARTPTS[sv{k}]")
+        chain.append(f"[ma{k}]atrim=start={cut[k]:.6f}:end={cut[k+1]:.6f},asetpts=PTS-STARTPTS[sa{k}]")
+        vparts.append(f"[sv{k}]")
+        aparts.append(f"[sa{k}]")
+        if k < len(times):
+            idx = first_ad + k
+            if is_video:
+                extra += ["-stream_loop", "-1", "-t", f"{pause:.6f}", "-i", banner]
             else:
-                graph.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={pause:.6f},"
-                             f"asetpts=PTS-STARTPTS[asilence{index}]")
-                audio_parts.append(f"[asilence{index}]")
-            ad_label = f"advideo{index}"
-        else:
-            # Still-image fallback follows the same full-screen cover layout.
-            graph.append(
-                f"[{banner_index}:v]scale={width}:{height}:force_original_aspect_ratio=increase:flags=lanczos,"
-                f"crop={width}:{height}:(iw-{width})/2:(ih-{height})/2,setsar=1,format=yuv420p[banner{index}]"
-            )
-            graph.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={pause:.6f},"
-                         f"asetpts=PTS-STARTPTS[asilence{index}]")
-            audio_parts.append(f"[asilence{index}]")
-            ad_label = f"banner{index}"
+                extra += ["-loop", "1", "-framerate", "30", "-t", f"{pause:.6f}", "-i", banner]
+            chain.append(
+                f"[{idx}:v:0]trim=duration={pause:.6f},setpts=PTS-STARTPTS,fps=30,"
+                f"scale={width}:{height}:force_original_aspect_ratio=increase:flags=lanczos,"
+                f"crop={width}:{height}:(iw-{width})/2:(ih-{height})/2,setsar=1,format=yuv420p[ad{k}]")
+            if has_audio:
+                chain.append(
+                    f"[{idx}:a:0]atrim=duration={pause:.6f},asetpts=PTS-STARTPTS,"
+                    f"aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
+                    f"volume=2.2,alimiter=limit=0.95[adsnd{k}]")
+            else:
+                chain.append(f"anullsrc=r=48000:cl=stereo,atrim=duration={pause:.6f},"
+                             f"asetpts=PTS-STARTPTS[adsnd{k}]")
+            vparts.append(f"[ad{k}]")
+            aparts.append(f"[adsnd{k}]")
+    chain.append("".join(vparts) + f"concat=n={len(vparts)}:v=1:a=0,format=yuv420p[outv]")
+    chain.append("".join(aparts) + f"concat=n={len(aparts)}:v=0:a=1[outa]")
+    return ";".join(chain), extra
 
-        graph.append(f"[vfreeze{index}][{ad_label}]overlay=(W-w)/2:(H-h)/2:"
-                     f"shortest=1:format=auto[vad{index}]")
-        video_parts.append(f"[vad{index}]")
-        cursor = moment
 
-    if cursor < duration - 0.001:
-        graph.append(f"[0:v]trim=start={cursor:.6f}:end={duration:.6f},setpts=PTS-STARTPTS[vlast]")
-        graph.append(f"[0:a]atrim=start={cursor:.6f}:end={duration:.6f},asetpts=PTS-STARTPTS,"
-                     "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[alast]")
-        video_parts.append("[vlast]")
-        audio_parts.append("[alast]")
-
-    graph.append("".join(video_parts) + f"concat=n={len(video_parts)}:v=1:a=0,format=yuv420p[outv]")
-    graph.append("".join(audio_parts) + f"concat=n={len(audio_parts)}:v=0:a=1[outa]")
-
-    expected = duration + len(clean_times) * pause
-    preset, crf = encoder_settings(fast_mode)
-    args = [*inputs, "-filter_complex_threads", filter_threads, "-filter_complex", ";".join(graph),
-            "-map", "[outv]", "-map", "[outa]", "-t", str(expected),
-            "-c:v", "libx264", "-preset", preset, "-crf", crf, "-threads", ffmpeg_threads,
-            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", target_path]
-    encode(args, scratch, on_position)
+def _clean_times(times, duration):
+    result = []
+    for value in sorted(float(item) for item in times):
+        if 0.5 <= value < duration - 0.5 and (not result or value - result[-1] >= 0.5):
+            result.append(value)
+    return result
 
 
 def render(video, rows, moment, path, scratch, on_position, gameplay=None,
            gameplay_position="bottom", banner=None, banner_times=None, banner_seconds=5):
-    import os
     fast_mode = os.getenv("FAST_MODE", "1").strip().lower() not in ("0", "false", "no", "off")
     width, height = output_size(fast_mode)
     preset, crf = encoder_settings(fast_mode)
-    ffmpeg_threads = str(max(1, min(4, int(os.getenv("FFMPEG_THREADS", "2")))))
-    filter_threads = str(max(1, min(2, int(os.getenv("FFMPEG_FILTER_THREADS", "1")))))
+    threads, fthreads = ffmpeg_threads(), filter_threads()
     ass = scratch / "text.ass"
     split_screen = gameplay is not None
     main_position = "top" if gameplay_position == "bottom" else "bottom"
@@ -271,33 +297,30 @@ def render(video, rows, moment, path, scratch, on_position, gameplay=None,
     else:
         inputs, audio_map = ["-ss", str(moment["start"]), "-i", video], "0:a:0"
 
+    panel = None
     game_index = None
     if gameplay is not None:
+        panel = gameplay_panel(gameplay, width, height)
         game_index = 1 if audio_map == "0:a:0" else 2
-        inputs += ["-stream_loop", "-1", "-i", gameplay]
+        inputs += ["-stream_loop", "-1", "-i", panel or gameplay]
 
-    graph = _main_graph(game_index, gameplay_position, fast_mode)
-    schedule = list(banner_times or []) if banner else []
-    if banner and schedule:
-        base_path = scratch / (path.stem + "-base.mp4")
-        expected = duration + len(schedule) * max(1 / 30, float(banner_seconds))
-        base_progress = lambda position: on_position(position / max(duration, 0.001) * expected * 0.75)
-        encode([*inputs, "-t", str(duration), "-filter_complex_threads", filter_threads, "-filter_complex", graph,
-                "-map", "[out]", "-map", audio_map, "-c:v", "libx264", "-preset", preset,
-                "-crf", crf, "-threads", ffmpeg_threads, "-c:a", "aac", "-b:a", "192k",
-                "-movflags", "+faststart", base_path], scratch, base_progress,
-               remote=isinstance(video, RemoteVideo))
-        def banner_progress(position):
-            on_position(expected * 0.75 + position / max(expected, 0.001) * expected * 0.25)
-        insert_banner_pauses(base_path, banner, path, duration, schedule, banner_seconds,
-                             scratch, banner_progress)
-        base_path.unlink(missing_ok=True)
+    graph = _main_graph(game_index, gameplay_position, fast_mode, panel=panel is not None)
+    times = _clean_times(banner_times or [], duration) if banner else []
+    pause = max(1 / 30, float(banner_seconds))
+    output_seconds = duration + len(times) * pause
+
+    if times:
+        graph, extra = _banner_graph(graph, audio_map, inputs, banner, times, duration, pause, width, height)
+        inputs += extra
+        maps = ["-map", "[outv]", "-map", "[outa]", "-t", str(output_seconds)]
     else:
-        encode([*inputs, "-t", str(duration), "-filter_complex_threads", filter_threads, "-filter_complex", graph,
-                "-map", "[out]", "-map", audio_map, "-c:v", "libx264", "-preset", preset,
-                "-crf", crf, "-threads", ffmpeg_threads, "-c:a", "aac", "-b:a", "192k",
-                "-movflags", "+faststart", path], scratch, on_position,
-               remote=isinstance(video, RemoteVideo))
+        maps = ["-map", "[out]", "-map", audio_map, "-t", str(duration)]
+
+    encode([*inputs, "-filter_complex_threads", fthreads, "-filter_complex", graph, *maps,
+            "-c:v", "libx264", "-preset", preset, "-crf", crf, *rate_args(output_seconds),
+            "-threads", threads, "-c:a", "aac", "-b:a", "128k",
+            "-movflags", "+faststart", path], scratch, on_position,
+           remote=isinstance(video, RemoteVideo))
 
     seek = min(1, duration / 3)
     ffmpeg("-ss", str(seek), "-i", path, "-frames:v", "1", "-vf", "scale=270:480",

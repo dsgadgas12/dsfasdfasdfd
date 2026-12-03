@@ -9,6 +9,7 @@ from telegram.ext import Application, CommandHandler, CallbackQueryHandler, Mess
 from clips.media import Problem, inspect_source, command, ffmpeg
 from clips.moments import part_duration_options, planned_part_count
 from run import run as engine
+from clips.render import ffmpeg_threads
 
 ROOT=Path(__file__).resolve().parent; KEY="job"
 WORK_ROOT=Path(os.getenv("BOT_WORK_DIR",str(ROOT))).expanduser()
@@ -82,7 +83,7 @@ def compress_for_telegram(path, limit_bytes):
          "-vf","scale=720:1280:force_original_aspect_ratio=decrease:force_divisible_by=2",
          "-c:v","libx264","-preset",("ultrafast" if os.getenv("FAST_MODE","1").strip().lower() not in ("0","false","no","off") else "veryfast"),"-b:v",str(video_bps),
          "-maxrate",str(video_bps),"-bufsize",str(video_bps*2),"-pix_fmt","yuv420p",
-         "-c:a","aac","-b:a","96k","-threads",str(max(1,min(4,int(os.getenv("FFMPEG_THREADS","2"))))),"-movflags","+faststart",output)
+         "-c:a","aac","-b:a","96k","-threads",ffmpeg_threads(),"-movflags","+faststart",output)
   if output.is_file() and output.stat().st_size<=limit_bytes:
    return output
  except Exception:
@@ -146,8 +147,14 @@ async def video(u,c,m,name):
    await u.effective_message.reply_text("Нужен рекламный видеоролик MP4, MOV, MKV или WebM. Пришли его как видео или как файл."); return
   p=Path(s["work"])/("ad-banner"+ex)
   if await dl(u,c,m,p):
-   s["banner"]=str(p); s["wait"]=None
-   await u.effective_message.reply_text("Рекламное видео загружено. Сколько раз показывать его на каждом готовом ролике?",
+   try:
+    dur=float((await asyncio.to_thread(command,["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",p])).strip())
+   except Exception: dur=0
+   if not dur>0:
+    p.unlink(missing_ok=True); await u.effective_message.reply_text("Не удалось прочитать рекламное видео. Пришли другой файл."); return
+   s["banner"]=str(p); s["wait"]=None; s["adsec"]=round(min(30,max(1,dur)),2)
+   cut=" (длиннее 30 сек — обрежу до 30)" if dur>30 else ""
+   await u.effective_message.reply_text(f"Рекламное видео загружено, {s['adsec']:g} сек.{cut} Сколько раз показывать его на каждом готовом ролике?",
     reply_markup=kb([[ ("1","n:1"),("2","n:2"),("3","n:3") ],[("Своё количество","n:custom")]]))
   return
  if s and s.get("wait")=="game":
@@ -201,12 +208,7 @@ async def textmsg(u,c):
    elif w=="count":
     v=int(t)
     if not 1<=v<=10: raise ValueError
-    s["ads"]=v; s["wait"]=None
-    await u.effective_message.reply_text("Сколько секунд показывать рекламный ролик?",reply_markup=kb([[("3 сек","sec:3"),("5 сек","sec:5"),("10 сек","sec:10")],[("Своё время","sec:custom")]]))
-   else:
-    v=float(t.replace(",", "."))
-    if not math.isfinite(v) or not 1<=v<=30: raise ValueError
-    s["adsec"]=v; s["wait"]=None; await summary(u.effective_message,s)
+    s["ads"]=v; s["wait"]=None; await summary(u.effective_message,s)
   except ValueError: await u.effective_message.reply_text("Неверное значение. Проверь диапазон и попробуй ещё раз.")
   return
  if s and s.get("busy"): await u.effective_message.reply_text("Задание обрабатывается."); return
@@ -251,11 +253,7 @@ async def callback(u,c):
  if d.startswith("n:"):
   v=d.split(":")[1]
   if v=="custom": s["wait"]="count"; await q.edit_message_text("Введи количество показов от 1 до 10 на каждый готовый ролик."); return
-  s["ads"]=int(v); await q.edit_message_text("Сколько секунд показывать рекламный ролик?",reply_markup=kb([[("3 сек","sec:3"),("5 сек","sec:5"),("10 сек","sec:10")],[("Своё время","sec:custom")]])); return
- if d.startswith("sec:"):
-  v=d.split(":")[1]
-  if v=="custom": s["wait"]="adsec"; await q.edit_message_text("Введи длительность рекламы от 1 до 30 секунд. Если ролик короче — он повторится; если длиннее — обрежется."); return
-  s["adsec"]=float(v); await summary(q.message,s); return
+  s["ads"]=int(v); await summary(q.message,s); return
  if d=="run":
   s["busy"]=True
   await q.edit_message_text("Задание принято. Обработка начнётся в ближайшее время.")

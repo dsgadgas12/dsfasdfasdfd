@@ -57,3 +57,11 @@ The process uses long polling and does not need a public web port. Keep only one
 ## YouTube JavaScript runtime (Deno)
 
 The Bothost image installs Deno from the official `denoland/deno:bin` image and checks it during Docker build. `requirements.txt` also uses `yt-dlp[default,deno]` so platforms that build from Python requirements install the runtime and yt-dlp-ejs components. The Python yt-dlp options explicitly enable Deno. If YouTube still prints the missing-runtime warning after redeployment, inspect the build log and confirm `deno --version` succeeds in the runtime container.
+
+## Speed / fullscreen notes
+
+- `FILL_MODE=cover` (default) fills the 9:16 frame by cropping; `fit` restores the blurred letterbox. `CROP_X` (0–1) picks which part of a 16:9 frame is kept.
+- Gameplay is pre-rendered once into a 720x640 H.264 panel (cached in `PANEL_CACHE_DIR`), instead of decoding the 1080x1920 HEVC 60 fps file for every clip.
+- Ads are inserted in the same encoding pass (previously each clip was encoded twice).
+- Bitrate is capped so each clip fits Telegram's 50 MB limit right away (`TELEGRAM_TARGET_MB`, default 46), so the bot rarely has to re-encode before sending. Ignored when `BOT_API_LOCAL_MODE=1`.
+- `FFMPEG_THREADS` / `FFMPEG_FILTER_THREADS` default to `auto` (number of CPU cores, up to 4 / 2).
